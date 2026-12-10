@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import electronPkg from 'electron';
+const { app, BrowserWindow, dialog, ipcMain, shell } = electronPkg;
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
