@@ -447,8 +447,19 @@ export async function exportContinuedWorkbook({
   const rTrans = insertAt + 7;
   const rFinal = insertAt + 8;
 
-  writeRow(rDisc, `Discount (${settlement.discountPct}%)`, settlement.discountPct, `ROUND(${grossRef}*${rateL}${rDisc},2)`);
-  writeRow(rAfterDisc, 'Bal after Discount', null, `${grossRef}-${valL}${rDisc}`, { bold: true, bg: 'FFF8FAFC' });
+  // If user chose audited computedGrossTotal over a buggy supplier declaredTotal, pass numeric grossTotal
+  const useNumericGross =
+    parsed.declaredTotal !== null &&
+    Math.abs(Number(settlement.grossTotal) - Number(parsed.declaredTotal)) > 0.01;
+  const discFormula = useNumericGross
+    ? `ROUND(${settlement.grossTotal}*${rateL}${rDisc},2)`
+    : `ROUND(${grossRef}*${rateL}${rDisc},2)`;
+  const afterDiscFormula = useNumericGross
+    ? `${settlement.grossTotal}-${valL}${rDisc}`
+    : `${grossRef}-${valL}${rDisc}`;
+
+  writeRow(rDisc, `Discount (${settlement.discountPct}%)`, settlement.discountPct, discFormula);
+  writeRow(rAfterDisc, 'Bal after Discount', null, afterDiscFormula, { bold: true, bg: 'FFF8FAFC' });
   writeRow(rRebate, `Rebate (${settlement.rebatePct}% after Disc)`, settlement.rebatePct, `ROUND(${valL}${rAfterDisc}*${rateL}${rRebate},2)`);
   writeRow(rAfterRebate, 'Bal after Rebate', null, `${valL}${rAfterDisc}-${valL}${rRebate}`, { bold: true, bg: 'FFF8FAFC' });
   writeRow(rVat, `VAT (${settlement.vatPct}% on Rebate)`, settlement.vatPct, `ROUND(${valL}${rRebate}*${rateL}${rVat},2)`);
@@ -482,8 +493,12 @@ export async function exportContinuedWorkbook({
  * Returns the PDF path or null if LibreOffice is unavailable.
  */
 export async function convertXlsxToPdf(xlsxPath) {
-  const sofficeCom = 'C:\\Program Files\\LibreOffice\\program\\soffice.com';
-  if (!fs.existsSync(sofficeCom)) return null;
+  const candidates = [
+    'C:\\Program Files\\LibreOffice\\program\\soffice.com',
+    'C:\\Program Files (x86)\\LibreOffice\\program\\soffice.com',
+  ];
+  const sofficeCom = candidates.find((p) => fs.existsSync(p));
+  if (!sofficeCom) return null;
 
   const outDir = path.dirname(xlsxPath);
   const loProfile = path.join(os.tmpdir(), 'vtracking_lo_profile').replace(/\\/g, '/');

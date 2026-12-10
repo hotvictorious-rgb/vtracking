@@ -31,6 +31,22 @@ export function normalizeInvoiceNo(no) {
   return String(no || '').trim().toUpperCase();
 }
 
+export function normalizeSortDate(dateStr) {
+  const s = String(dateStr || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const slash = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (slash) {
+    const a = Number(slash[1]);
+    const b = Number(slash[2]);
+    const yyyy = slash[3];
+    // Supplier uses MM/DD/YYYY; if first part > 12, treat as DD/MM/YYYY
+    const mm = a > 12 ? b : a;
+    const dd = a > 12 ? a : b;
+    return `${yyyy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+  }
+  return s || '9999-99-99';
+}
+
 export class LedgerStore {
   constructor(dataDir) {
     this.dataDir = dataDir;
@@ -103,6 +119,18 @@ export class LedgerStore {
     const existing = this.db.customers[key];
     const s = this.db.settings;
 
+    let finalOpening = existing ? existing.openingBalance : 0;
+    if (openingBalance !== undefined && openingBalance !== '') {
+      const requestedOpening = fromKobo(toKobo(openingBalance));
+      if (existing && toKobo(requestedOpening) !== toKobo(existing.openingBalance || 0)) {
+        const bal = this.getCustomerBalance(key);
+        if (bal.invoiceCount > 0 || bal.paymentCount > 0) {
+          throw new Error('Opening balance is locked after invoices or payments exist. Record a payment or adjustment instead.');
+        }
+      }
+      finalOpening = requestedOpening;
+    }
+
     const record = {
       key,
       name: String(name).trim().toUpperCase(),
@@ -110,7 +138,7 @@ export class LedgerStore {
       rebatePct: rebatePct !== undefined && rebatePct !== '' ? Number(rebatePct) : existing ? existing.rebatePct : s.defaultRebatePct,
       vatPct: vatPct !== undefined && vatPct !== '' ? Number(vatPct) : existing ? existing.vatPct : s.defaultVatPct,
       defaultTransport: defaultTransport !== undefined && defaultTransport !== '' ? Number(defaultTransport) : existing ? existing.defaultTransport : 0,
-      openingBalance: openingBalance !== undefined && openingBalance !== '' ? fromKobo(toKobo(openingBalance)) : existing ? existing.openingBalance : 0,
+      openingBalance: finalOpening,
       phone: phone !== undefined ? String(phone).trim() : existing ? existing.phone : '',
       address: address !== undefined ? String(address).trim() : existing ? existing.address : '',
       notes: notes !== undefined ? String(notes).trim() : existing ? existing.notes : '',
@@ -209,6 +237,7 @@ export class LedgerStore {
     originalSavedPath,
     continuedSavedPath,
     allowRevision = false,
+    revisionReason = '',
   }) {
     const invKey = normalizeInvoiceNo(invoiceNo);
     if (!invKey) throw new Error('Invoice Number is required and must be unique.');
@@ -246,6 +275,7 @@ export class LedgerStore {
       const prev = this.db.invoices[existingIdx];
       const revisionSnapshot = {
         revisedAt: now,
+        reason: String(revisionReason || '').trim() || 'Invoice revised',
         previousSettlement: prev.settlement,
         previousCustomer: prev.customerName,
       };
@@ -334,9 +364,10 @@ export class LedgerStore {
 
     for (const inv of this.db.invoices) {
       if (normalizeCustomerKey(inv.customerName) !== key) continue;
+      const rawDate = inv.invoiceDate || inv.createdAt.slice(0, 10);
       events.push({
-        sortDate: inv.invoiceDate || inv.createdAt.slice(0, 10),
-        date: inv.invoiceDate || inv.createdAt.slice(0, 10),
+        sortDate: normalizeSortDate(rawDate),
+        date: rawDate,
         ref: inv.invoiceNo,
         description: `Invoice ${inv.invoiceNo} (Gross ${inv.settlement.grossTotal.toLocaleString()})`,
         debit: inv.settlement.finalAmount,
@@ -346,9 +377,10 @@ export class LedgerStore {
 
     for (const p of this.db.payments) {
       if (normalizeCustomerKey(p.customerName) !== key) continue;
+      const rawDate = p.paymentDate || p.createdAt.slice(0, 10);
       events.push({
-        sortDate: p.paymentDate || p.createdAt.slice(0, 10),
-        date: p.paymentDate || p.createdAt.slice(0, 10),
+        sortDate: normalizeSortDate(rawDate),
+        date: rawDate,
         ref: p.reference || p.id,
         description: `Payment Received${p.notes ? ` — ${p.notes}` : ''}`,
         debit: 0,
@@ -383,13 +415,13 @@ export class LedgerStore {
       totalPaidKobo += toKobo(c.totalPaid);
     }
 
-    const recentInvoices = [...this.db.invoices]
-      .sort((a, b) => (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt))
-      .slice(0, 15);
+    const allInvoices = [...this.db.invoices].sort((a, b) =>
+      (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt)
+    );
 
-    const recentPayments = [...this.db.payments]
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .slice(0, 10);
+    const allPayments = [...this.db.payments].sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt)
+    );
 
     return {
       totalOwing: fromKobo(totalOwingKobo),
@@ -398,8 +430,10 @@ export class LedgerStore {
       customerCount: customers.length,
       invoiceCount: this.db.invoices.length,
       customers,
-      recentInvoices,
-      recentPayments,
+      allInvoices,
+      recentInvoices: allInvoices.slice(0, 15),
+      allPayments,
+      recentPayments: allPayments.slice(0, 15),
     };
   }
 

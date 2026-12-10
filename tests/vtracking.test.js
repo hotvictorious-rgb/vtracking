@@ -269,5 +269,56 @@ test('parse, math-audit, Option A export, customer debt, revision & Drive backup
   assert.equal(freshStore.getCustomerBalance('CHAMPION').currentOwing, 1000000);
   assert.equal(freshStore.db.invoices.length, 2);
 
+  // Verify Opening Balance lock after transactions exist
+  assert.throws(() => {
+    freshStore.upsertCustomer({ name: 'CHAMPION', openingBalance: 50000 });
+  }, /Opening balance is locked/);
+
+  // Verify Revision Reason is recorded cleanly
+  const revisedChamp = freshStore.saveInvoice({
+    invoiceNo: 'ZF261121-3',
+    invoiceDate: '11/21/2026',
+    customerName: 'CHAMPION',
+    grossTotal: 14499050,
+    discountPct: 6,
+    rebatePct: 14,
+    vatPct: 7.5,
+    transportation: 550000,
+    amountPaid: 11000000,
+    allowRevision: true,
+    revisionReason: 'Transport updated to 550k',
+  });
+  assert.equal(revisedChamp.revisions.length, 1);
+  assert.equal(revisedChamp.revisions[0].reason, 'Transport updated to 550k');
+
+  // Verify Statement date sorting across MM/DD/YYYY and YYYY-MM-DD (including 2027)
+  freshStore.recordStandalonePayment({
+    customerName: 'CHAMPION',
+    amount: 100000,
+    paymentDate: '2027-01-05',
+    reference: 'NEW-YEAR-PAY',
+  });
+  const stmt = freshStore.getCustomerStatement('CHAMPION');
+  assert.equal(stmt.transactions[0].ref, 'ZF261121-3');
+  assert.equal(stmt.transactions[stmt.transactions.length - 1].ref, 'NEW-YEAR-PAY');
+
+  // Verify allInvoices is NOT capped at 15
+  for (let idx = 1; idx <= 18; idx++) {
+    freshStore.saveInvoice({
+      invoiceNo: `BULK-${idx}`,
+      invoiceDate: '12/01/2026',
+      customerName: 'KELECHI',
+      grossTotal: 100000,
+      discountPct: 6,
+      rebatePct: 14,
+      vatPct: 7.5,
+      transportation: 0,
+      amountPaid: 0,
+    });
+  }
+  const summary = freshStore.getDashboardSummary();
+  assert.equal(summary.recentInvoices.length, 15);
+  assert.equal(summary.allInvoices.length, 20);
+
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });

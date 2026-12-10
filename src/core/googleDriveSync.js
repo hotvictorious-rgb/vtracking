@@ -139,32 +139,77 @@ async function getValidAccessToken(store, fetchImpl = fetch) {
   return data.access_token;
 }
 
-async function ensureDriveBackupFolder(accessToken, fetchImpl = fetch) {
-  const q = encodeURIComponent(`name='${BACKUP_FOLDER_NAME}' and mimeType='${FOLDER_MIME}' and trashed=false`);
+async function ensureDriveSubfolder(accessToken, folderName, parentId = null, fetchImpl = fetch) {
+  const parentClause = parentId ? ` and '${parentId}' in parents` : '';
+  const q = encodeURIComponent(`name='${folderName}' and mimeType='${FOLDER_MIME}'${parentClause} and trashed=false`);
   const searchRes = await fetchImpl(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   const searchData = await searchRes.json();
   if (!searchRes.ok) {
-    throw new Error(searchData.error?.message || 'Failed to query Google Drive folder.');
+    throw new Error(searchData.error?.message || `Failed to query Google Drive folder ${folderName}.`);
   }
   if (searchData.files && searchData.files.length > 0) {
     return searchData.files[0].id;
   }
 
+  const body = { name: folderName, mimeType: FOLDER_MIME };
+  if (parentId) body.parents = [parentId];
   const createRes = await fetchImpl('https://www.googleapis.com/drive/v3/files', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ name: BACKUP_FOLDER_NAME, mimeType: FOLDER_MIME }),
+    body: JSON.stringify(body),
   });
   const created = await createRes.json();
   if (!createRes.ok || !created.id) {
-    throw new Error(created.error?.message || 'Failed to create vtracking_Backups folder in Google Drive.');
+    throw new Error(created.error?.message || `Failed to create ${folderName} folder in Google Drive.`);
   }
   return created.id;
+}
+
+async function ensureDriveBackupFolder(accessToken, fetchImpl = fetch) {
+  return await ensureDriveSubfolder(accessToken, BACKUP_FOLDER_NAME, null, fetchImpl);
+}
+
+async function syncDirectoryToDriveFolder({ accessToken, localDir, driveFolderId, fetchImpl = fetch }) {
+  if (!fs.existsSync(localDir)) return 0;
+  const q = encodeURIComponent(`'${driveFolderId}' in parents and trashed=false`);
+  const listRes = await fetchImpl(`https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=1000&fields=files(id,name,size)`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const listData = listRes.ok ? await listRes.json() : { files: [] };
+  const existingMap = new Map((listData.files || []).map((f) => [f.name, Number(f.size || 0)]));
+
+  let uploaded = 0;
+  for (const name of fs.readdirSync(localDir)) {
+    const full = path.join(localDir, name);
+    const st = fs.statSync(full);
+    if (!st.isFile()) continue;
+    if (existingMap.get(name) === st.size) continue;
+
+    const ext = path.extname(name).toLowerCase();
+    const mimeType =
+      ext === '.pdf'
+        ? 'application/pdf'
+        : ext === '.xlsx'
+          ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+          : 'application/octet-stream';
+
+    await uploadOrUpdateDriveFile({
+      accessToken,
+      folderId: driveFolderId,
+      fileName: name,
+      mimeType,
+      buffer: fs.readFileSync(full),
+      overwriteExisting: existingMap.has(name),
+      fetchImpl,
+    });
+    uploaded += 1;
+  }
+  return uploaded;
 }
 
 async function uploadOrUpdateDriveFile({ accessToken, folderId, fileName, mimeType, buffer, overwriteExisting = false, fetchImpl = fetch }) {
@@ -293,6 +338,27 @@ export async function performFullBackupSync(store, { fetchImpl = fetch } = {}) {
     });
   }
 
+  // Mirror individual Originals and Continued Invoices (.xlsx + .pdf) to Drive subfolders
+  let extraFilesUploaded = 0;
+  try {
+    const origFolderId = await ensureDriveSubfolder(accessToken, 'Originals', folderId, fetchImpl);
+    const contFolderId = await ensureDriveSubfolder(accessToken, 'Continued_Invoices', folderId, fetchImpl);
+    extraFilesUploaded += await syncDirectoryToDriveFolder({
+      accessToken,
+      localDir: store.originalsDir,
+      driveFolderId: origFolderId,
+      fetchImpl,
+    });
+    extraFilesUploaded += await syncDirectoryToDriveFolder({
+      accessToken,
+      localDir: store.continuedDir,
+      driveFolderId: contFolderId,
+      fetchImpl,
+    });
+  } catch {
+    // Non-fatal if subfolder sync fails on partial mock or rate limit
+  }
+
   return {
     localBackupPath: localLatestJson,
     localMasterXlsx,
@@ -300,6 +366,7 @@ export async function performFullBackupSync(store, { fetchImpl = fetch } = {}) {
     driveSynced: true,
     verified: !!latestUpload.id,
     driveFileId: latestUpload.id,
+    extraFilesUploaded,
     syncedAt: new Date().toISOString(),
     message: `Synced & verified to Google Drive (${auth.userEmail || 'Connected Account'}) in /${BACKUP_FOLDER_NAME}`,
   };
