@@ -302,7 +302,7 @@ export async function exportContinuedWorkbook({
   wb.calcProperties.fullCalcOnLoad = true;
   const ws = wb.worksheets[0];
 
-  // Force clean 1-page A4 fit so PDFs and printouts never split columns across pages
+  // Force clean 1-page A4 fit and clear any supplier printArea so continued rows never get cut off
   ws.pageSetup = {
     ...(ws.pageSetup || {}),
     paperSize: 9,
@@ -312,6 +312,7 @@ export async function exportContinuedWorkbook({
     fitToHeight: 1,
     margins: { left: 0.35, right: 0.35, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 },
   };
+  delete ws.pageSetup.printArea;
   ws.views = [{ ...(ws.views?.[0] || {}), showGridLines: true }];
 
   let insertAt = parsed.insertAtRow;
@@ -395,11 +396,11 @@ export async function exportContinuedWorkbook({
   const rBanner = insertAt;
   ws.mergeCells(`${labelStartL}${rBanner}:${valL}${rBanner}`);
   const bannerCell = ws.getCell(`${labelStartL}${rBanner}`);
-  bannerCell.value = `CONTINUED BILLING & BALANCE (${consigneeOverride || parsed.consignee || 'CUSTOMER'} — ${invoiceNoOverride || parsed.invoiceNo || ''})`;
+  bannerCell.value = `CONTINUED BILLING & BALANCE (${consigneeOverride || parsed.consignee || 'CUSTOMER'})`;
   bannerCell.font = { bold: true, size: 10, color: { argb: 'FFFFFFFF' } };
   bannerCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
-  bannerCell.alignment = { horizontal: 'center', vertical: 'middle' };
-  ws.getRow(rBanner).height = 20;
+  bannerCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+  ws.getRow(rBanner).height = 22;
 
   const writeRow = (r, label, ratePct, formulaOrValue, opts = {}) => {
     ws.getRow(r).height = 19;
