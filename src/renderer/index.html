@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>vtracking — Invoice Audit & Customer Debt Manager</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- LEFT SIDEBAR -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-badge">VT</div>
+        <div>
+          <div class="brand-name">vtracking</div>
+          <div class="brand-sub">Audit & Debt Ledger</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-icon">📊</span>
+          <span>Dashboard</span>
+        </button>
+        <button class="nav-item" data-view="process">
+          <span class="nav-icon">📄</span>
+          <span>Process Invoice</span>
+        </button>
+        <button class="nav-item" data-view="customers">
+          <span class="nav-icon">👥</span>
+          <span>Customers & Debt</span>
+        </button>
+        <button class="nav-item" data-view="invoices">
+          <span class="nav-icon">🧾</span>
+          <span>Invoices & Audit</span>
+        </button>
+        <button class="nav-item" data-view="backup">
+          <span class="nav-icon">☁️</span>
+          <span>Backup & Drive</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div id="drivePill" class="drive-pill offline">
+          <span class="dot"></span>
+          <span id="drivePillText">Checking Drive...</span>
+        </div>
+        <button id="sidebarSyncBtn" class="btn btn-sm btn-ghost-light">Sync Now</button>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+      <div id="toast" class="toast hidden"></div>
+
+      <!-- VIEW 1: DASHBOARD -->
+      <section id="view-dashboard" class="view active">
+        <div class="page-header">
+          <div>
+            <h1>Dashboard</h1>
+            <p class="muted">Real-time customer balances, settled invoices & audit status</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-secondary" id="dashRecordPaymentBtn">+ Record Payment</button>
+            <button class="btn btn-primary" id="dashNewInvoiceBtn">+ Process Excel Invoice</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card warn">
+            <div class="kpi-label">Total Customers Owing</div>
+            <div class="kpi-value" id="kpiTotalOwing">₦0.00</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Total Final Invoiced</div>
+            <div class="kpi-value" id="kpiTotalInvoiced">₦0.00</div>
+          </div>
+          <div class="kpi-card success">
+            <div class="kpi-label">Total Collected</div>
+            <div class="kpi-value" id="kpiTotalCollected">₦0.00</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Customers / Invoices</div>
+            <div class="kpi-value" id="kpiCounts">0 / 0</div>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="card-header">
+              <h2>Customers Owing Breakdown</h2>
+              <button class="btn btn-sm btn-secondary" data-jump="customers">Manage All</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Rates (D/R/V)</th>
+                    <th class="num">Total Owing</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="dashDebtorsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Recent Invoices</h2>
+              <button class="btn btn-sm btn-secondary" data-jump="invoices">View All</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Invoice No.</th>
+                    <th>Customer</th>
+                    <th class="num">Final Amt</th>
+                    <th class="num">Paid</th>
+                  </tr>
+                </thead>
+                <tbody id="dashInvoicesBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: PROCESS INVOICE -->
+      <section id="view-process" class="view">
+        <div class="page-header">
+          <div>
+            <h1>Process Supplier Excel Invoice</h1>
+            <p class="muted">Drop in Zheng Fa / Top Qualitee .xlsx to audit, continue formulas & update customer debt</p>
+          </div>
+        </div>
+
+        <div id="dropZone" class="drop-zone">
+          <div class="drop-icon">📥</div>
+          <div>
+            <strong>Drag & drop supplier <code>.xlsx</code> invoice here</strong>
+            <div class="muted">or click to browse from your computer</div>
+          </div>
+          <button type="button" id="browseExcelBtn" class="btn btn-primary">Choose .xlsx File</button>
+        </div>
+
+        <div id="processWorkspace" class="hidden">
+          <div id="auditBanner" class="banner"></div>
+          <div id="duplicateBanner" class="banner warn hidden">
+            <div>
+              <strong>Duplicate Invoice Number Detected:</strong>
+              <span id="duplicateText"></span>
+            </div>
+            <label class="checkbox-inline">
+              <input type="checkbox" id="allowRevisionChk" />
+              <span>Revise / Replace existing invoice (audit trail saved)</span>
+            </label>
+          </div>
+
+          <div class="process-grid">
+            <div class="card">
+              <div class="card-header">
+                <h2>Invoice & Customer Configuration</h2>
+                <span class="badge" id="loadedFileBadge"></span>
+              </div>
+
+              <div class="form-grid">
+                <div class="field">
+                  <label>Invoice No. (Unique)</label>
+                  <input type="text" id="pInvoiceNo" />
+                </div>
+                <div class="field">
+                  <label>Invoice Date</label>
+                  <input type="text" id="pInvoiceDate" placeholder="MM/DD/YYYY" />
+                </div>
+                <div class="field full">
+                  <label>Consignee / Customer Name</label>
+                  <input type="text" id="pCustomerName" list="customerDatalist" />
+                  <datalist id="customerDatalist"></datalist>
+                </div>
+                <div class="field">
+                  <label>Discount %</label>
+                  <input type="number" step="0.01" id="pDiscountPct" />
+                </div>
+                <div class="field">
+                  <label>Rebate % (on Bal after Disc)</label>
+                  <input type="number" step="0.01" id="pRebatePct" />
+                </div>
+                <div class="field">
+                  <label>VAT % (on Rebate Amount)</label>
+                  <input type="number" step="0.01" id="pVatPct" />
+                </div>
+                <div class="field">
+                  <label>Transportation (₦)</label>
+                  <input type="number" step="0.01" id="pTransport" />
+                </div>
+                <div class="field">
+                  <label>Amount Paid on Invoice (₦)</label>
+                  <input type="number" step="0.01" id="pAmountPaid" />
+                </div>
+                <div class="field">
+                  <label>Payment Date</label>
+                  <input type="text" id="pPaymentDate" placeholder="e.g. 11/20/2026" />
+                </div>
+                <div class="field full">
+                  <label>Bank / Payment Reference / Notes</label>
+                  <input type="text" id="pPaymentRef" placeholder="e.g. WEMA transfer / Approved by Manager" />
+                </div>
+              </div>
+
+              <div class="process-actions">
+                <button id="saveCustomerRatesBtn" class="btn btn-secondary">Save Rates for This Customer</button>
+                <button id="saveExportInvoiceBtn" class="btn btn-primary btn-lg">Save & Export Continued Excel (.xlsx)</button>
+              </div>
+              <div id="exportResultBox" class="export-result hidden"></div>
+            </div>
+
+            <div class="card summary-card">
+              <div class="card-header">
+                <h2>Exact Kobo Settlement Preview</h2>
+              </div>
+              <div id="settlementPreview" class="settlement-lines"></div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top: 16px;">
+            <div class="card-header">
+              <h2>Parsed Line Items (<span id="itemCountLbl">0</span>)</h2>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>S/N</th>
+                    <th>Product</th>
+                    <th>Density/Color</th>
+                    <th>SIZE</th>
+                    <th class="num">Price</th>
+                    <th class="num">QTY</th>
+                    <th class="num">Amount</th>
+                    <th class="num">DISC</th>
+                    <th class="num">After Disc</th>
+                  </tr>
+                </thead>
+                <tbody id="parsedItemsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: CUSTOMERS & DEBT -->
+      <section id="view-customers" class="view">
+        <div class="page-header">
+          <div>
+            <h1>Customers & Debt Ledger</h1>
+            <p class="muted">Configure per-customer rates, record payments & export statements</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-secondary" id="openPaymentModalBtn">+ Record Standalone Payment</button>
+            <button class="btn btn-primary" id="openCustomerModalBtn">+ Add / Edit Customer</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Customer</th>
+                  <th class="num">Disc %</th>
+                  <th class="num">Rebate %</th>
+                  <th class="num">VAT %</th>
+                  <th class="num">Opening Bal</th>
+                  <th class="num">Invoiced</th>
+                  <th class="num">Paid</th>
+                  <th class="num">Current Owing</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="customersTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="statementCard" class="card hidden" style="margin-top: 16px;">
+          <div class="card-header">
+            <h2 id="statementTitle">Customer Statement</h2>
+            <div class="header-actions">
+              <button class="btn btn-sm btn-primary" id="exportStatementBtn">Export Statement (.xlsx)</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Ref / Invoice</th>
+                  <th>Description</th>
+                  <th class="num">Invoiced (Debit)</th>
+                  <th class="num">Paid (Credit)</th>
+                  <th class="num">Running Balance</th>
+                </tr>
+              </thead>
+              <tbody id="statementBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: INVOICES & AUDIT -->
+      <section id="view-invoices" class="view">
+        <div class="page-header">
+          <div>
+            <h1>Invoices & Audit Log</h1>
+            <p class="muted">All processed invoices, revisions & direct Excel exports</p>
+          </div>
+          <input type="text" id="invoiceSearchInput" class="search-input" placeholder="Search Invoice No. or Customer..." />
+        </div>
+
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Invoice No.</th>
+                  <th>Date</th>
+                  <th>Customer</th>
+                  <th class="num">Gross Total</th>
+                  <th class="num">Final Amount</th>
+                  <th class="num">Paid</th>
+                  <th>Audit</th>
+                  <th>Revisions</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="allInvoicesBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: BACKUP & GOOGLE DRIVE -->
+      <section id="view-backup" class="view">
+        <div class="page-header">
+          <div>
+            <h1>Backup & Google Drive Connection</h1>
+            <p class="muted">Connect your Google account directly via OAuth2 & restore from Google Drive anytime</p>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="card-header">
+              <h2>Connect Google Drive Account</h2>
+              <span id="driveConnBadge" class="badge owing">NOT CONNECTED</span>
+            </div>
+            <p class="muted" style="margin-bottom: 12px;">
+              Enter your Google Cloud <strong>Desktop App OAuth2</strong> credentials once, then click <strong>Connect Google Drive</strong> to sign in with Google. Backups save to <code>/vtracking_Backups</code> in your Google Drive.
+            </p>
+            <div class="form-grid">
+              <div class="field full">
+                <label>Google OAuth Client ID</label>
+                <input type="text" id="oauthClientIdInput" placeholder="xxxx.apps.googleusercontent.com" />
+              </div>
+              <div class="field full">
+                <label>Google OAuth Client Secret</label>
+                <input type="password" id="oauthClientSecretInput" placeholder="GOCSPX-..." />
+              </div>
+            </div>
+            <div class="header-actions" style="margin-top: 12px; flex-wrap: wrap;">
+              <button class="btn btn-primary" id="connectDriveBtn">Connect Google Drive</button>
+              <button class="btn btn-secondary hidden" id="disconnectDriveBtn">Disconnect</button>
+              <button class="btn btn-secondary" id="syncNowBtn">Sync & Verify Now</button>
+            </div>
+            <label class="checkbox-inline" style="margin-top: 14px;">
+              <input type="checkbox" id="autoSyncChk" />
+              <span>Automatically sync to Google Drive after every invoice & payment</span>
+            </label>
+            <div id="syncStatusBox" class="banner hidden" style="margin-top: 14px;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Restore From Google Drive or File</h2>
+              <button class="btn btn-sm btn-primary" id="loadCloudBackupsBtn">Load Drive Backups</button>
+            </div>
+            <p class="muted" style="margin-bottom: 12px;">
+              Moving to a new laptop or recovering from a crash? Load your backups directly from Google Drive and click <strong>Restore</strong>.
+            </p>
+            <div class="table-wrap" style="max-height: 210px; overflow-y: auto; margin-bottom: 12px;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Backup File</th>
+                    <th>Modified</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="cloudBackupsBody">
+                  <tr><td colspan="3" class="muted">Connect Google Drive and click "Load Drive Backups".</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="header-actions" style="flex-wrap: wrap;">
+              <button class="btn btn-secondary" id="openDataDirBtn">Open Local Data Folder</button>
+              <button class="btn btn-danger" id="restoreBackupBtn">Restore From Local File (.json)</button>
+            </div>
+            <div style="margin-top: 12px;" class="muted">
+              <div><strong>Local Data Folder:</strong> <code id="localDataDirLbl"></code></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: CUSTOMER -->
+  <div id="customerModal" class="modal hidden">
+    <div class="modal-box">
+      <div class="card-header">
+        <h2>Add / Configure Customer</h2>
+        <button class="btn btn-sm btn-secondary" data-close-modal="customerModal">✕</button>
+      </div>
+      <div class="form-grid">
+        <div class="field full"><label>Customer Name</label><input type="text" id="mCustName" /></div>
+        <div class="field"><label>Discount %</label><input type="number" step="0.01" id="mCustDisc" value="6" /></div>
+        <div class="field"><label>Rebate %</label><input type="number" step="0.01" id="mCustRebate" value="14" /></div>
+        <div class="field"><label>VAT %</label><input type="number" step="0.01" id="mCustVat" value="7.5" /></div>
+        <div class="field"><label>Opening Balance Owing (₦)</label><input type="number" step="0.01" id="mCustOpening" value="0" /></div>
+        <div class="field"><label>Phone</label><input type="text" id="mCustPhone" /></div>
+        <div class="field"><label>Default Transport (₦)</label><input type="number" step="0.01" id="mCustTransport" value="0" /></div>
+        <div class="field full"><label>Notes</label><input type="text" id="mCustNotes" /></div>
+      </div>
+      <div class="header-actions" style="margin-top: 14px; justify-content: flex-end;">
+        <button class="btn btn-secondary" data-close-modal="customerModal">Cancel</button>
+        <button class="btn btn-primary" id="saveCustomerModalBtn">Save Customer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: STANDALONE PAYMENT -->
+  <div id="paymentModal" class="modal hidden">
+    <div class="modal-box">
+      <div class="card-header">
+        <h2>Record Standalone Payment</h2>
+        <button class="btn btn-sm btn-secondary" data-close-modal="paymentModal">✕</button>
+      </div>
+      <div class="form-grid">
+        <div class="field full">
+          <label>Customer</label>
+          <select id="mPayCustomer"></select>
+        </div>
+        <div class="field"><label>Amount Paid (₦)</label><input type="number" step="0.01" id="mPayAmount" /></div>
+        <div class="field"><label>Payment Date</label><input type="date" id="mPayDate" /></div>
+        <div class="field full"><label>Bank / Transfer Reference</label><input type="text" id="mPayRef" placeholder="e.g. WEMA Bank / Alert ref" /></div>
+        <div class="field full"><label>Notes</label><input type="text" id="mPayNotes" /></div>
+      </div>
+      <div class="header-actions" style="margin-top: 14px; justify-content: flex-end;">
+        <button class="btn btn-secondary" data-close-modal="paymentModal">Cancel</button>
+        <button class="btn btn-primary" id="savePaymentModalBtn">Record Payment</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
