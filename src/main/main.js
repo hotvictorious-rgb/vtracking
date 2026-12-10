@@ -20,7 +20,7 @@ import { LedgerStore, normalizeInvoiceNo } from '../core/ledgerStore.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..', '..');
-const DATA_DIR = path.join(ROOT_DIR, 'vtracking_data');
+let DATA_DIR = path.join(ROOT_DIR, 'vtracking_data');
 
 let mainWindow;
 let store;
@@ -56,6 +56,9 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  if (app.isPackaged) {
+    DATA_DIR = path.join(app.getPath('userData'), 'vtracking_data');
+  }
   store = new LedgerStore(DATA_DIR);
   createWindow();
 
