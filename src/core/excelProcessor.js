@@ -403,30 +403,6 @@ export async function exportContinuedWorkbook({
   bannerCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
   ws.getRow(rBanner).height = 22;
 
-  // Balanced Left-Hand Audit Summary Box (Cols A..labelStartCol-1)
-  if (labelStartCol > 2) {
-    const leftEndL = colLetter(labelStartCol - 1);
-    ws.mergeCells(`A${rBanner}:${leftEndL}${rBanner}`);
-    const lh = ws.getCell(`A${rBanner}`);
-    lh.value = 'AUDIT & SETTLEMENT SUMMARY';
-    lh.font = { bold: true, size: 9, color: { argb: 'FF1E293B' } };
-    lh.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
-    lh.alignment = { horizontal: 'center', vertical: 'middle' };
-
-    ws.mergeCells(`A${rBanner + 1}:${leftEndL}${rBanner + 8}`);
-    const lb = ws.getCell(`A${rBanner + 1}`);
-    lb.value = [
-      `Customer: ${consigneeOverride || parsed.consignee || '-'}`,
-      `Invoice No.: ${invoiceNoOverride || parsed.invoiceNo || '-'}`,
-      `Rates: Disc ${settlement.discountPct}% | Rebate ${settlement.rebatePct}% | VAT ${settlement.vatPct}%`,
-      paymentNote ? `Payment Ref: ${paymentNote}` : 'Payment Ref: -',
-      'Formula: VAT calculated strictly on Rebate',
-    ].join('\n');
-    lb.font = { size: 9, color: { argb: 'FF334155' } };
-    lb.alignment = { horizontal: 'left', vertical: 'top', wrapText: true };
-    lb.border = thinBorder;
-  }
-
   const writeRow = (r, label, ratePct, formulaOrValue, opts = {}) => {
     ws.getRow(r).height = 19;
     ws.mergeCells(`${labelStartL}${r}:${labelEndL}${r}`);
