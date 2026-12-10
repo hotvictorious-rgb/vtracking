@@ -302,7 +302,7 @@ export async function exportContinuedWorkbook({
   wb.calcProperties.fullCalcOnLoad = true;
   const ws = wb.worksheets[0];
 
-  // Force clean 1-page A4 fit and clear any supplier printArea so continued rows never get cut off
+  // Force clean 1-page A4 fit and clear any supplier printArea/scale so continued rows never split or clip
   ws.pageSetup = {
     ...(ws.pageSetup || {}),
     paperSize: 9,
@@ -313,6 +313,7 @@ export async function exportContinuedWorkbook({
     margins: { left: 0.35, right: 0.35, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 },
   };
   delete ws.pageSetup.printArea;
+  delete ws.pageSetup.scale;
   ws.views = [{ ...(ws.views?.[0] || {}), showGridLines: true }];
 
   let insertAt = parsed.insertAtRow;
@@ -396,11 +397,35 @@ export async function exportContinuedWorkbook({
   const rBanner = insertAt;
   ws.mergeCells(`${labelStartL}${rBanner}:${valL}${rBanner}`);
   const bannerCell = ws.getCell(`${labelStartL}${rBanner}`);
-  bannerCell.value = `CONTINUED BILLING & BALANCE (${consigneeOverride || parsed.consignee || 'CUSTOMER'})`;
+  bannerCell.value = 'CONTINUED BILLING & BALANCE';
   bannerCell.font = { bold: true, size: 10, color: { argb: 'FFFFFFFF' } };
   bannerCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
   bannerCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
   ws.getRow(rBanner).height = 22;
+
+  // Balanced Left-Hand Audit Summary Box (Cols A..labelStartCol-1)
+  if (labelStartCol > 2) {
+    const leftEndL = colLetter(labelStartCol - 1);
+    ws.mergeCells(`A${rBanner}:${leftEndL}${rBanner}`);
+    const lh = ws.getCell(`A${rBanner}`);
+    lh.value = 'AUDIT & SETTLEMENT SUMMARY';
+    lh.font = { bold: true, size: 9, color: { argb: 'FF1E293B' } };
+    lh.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+    lh.alignment = { horizontal: 'center', vertical: 'middle' };
+
+    ws.mergeCells(`A${rBanner + 1}:${leftEndL}${rBanner + 8}`);
+    const lb = ws.getCell(`A${rBanner + 1}`);
+    lb.value = [
+      `Customer: ${consigneeOverride || parsed.consignee || '-'}`,
+      `Invoice No.: ${invoiceNoOverride || parsed.invoiceNo || '-'}`,
+      `Rates: Disc ${settlement.discountPct}% | Rebate ${settlement.rebatePct}% | VAT ${settlement.vatPct}%`,
+      paymentNote ? `Payment Ref: ${paymentNote}` : 'Payment Ref: -',
+      'Formula: VAT calculated strictly on Rebate',
+    ].join('\n');
+    lb.font = { size: 9, color: { argb: 'FF334155' } };
+    lb.alignment = { horizontal: 'left', vertical: 'top', wrapText: true };
+    lb.border = thinBorder;
+  }
 
   const writeRow = (r, label, ratePct, formulaOrValue, opts = {}) => {
     ws.getRow(r).height = 19;

@@ -232,12 +232,40 @@ ipcMain.handle('re-export-invoice', async (_evt, invoiceNo) => {
 ipcMain.handle('re-export-invoice-pdf', async (_evt, invoiceNo) => {
   const inv = store.findInvoice(invoiceNo);
   if (!inv) throw new Error(`Invoice ${invoiceNo} not found.`);
-  if (inv.continuedPdfPath && fs.existsSync(inv.continuedPdfPath)) {
-    await shell.openPath(inv.continuedPdfPath);
-    return inv.continuedPdfPath;
+
+  // Regenerate from originalSavedPath when available so PDF always reflects latest layout
+  let targetXlsx = inv.continuedSavedPath;
+  if (inv.originalSavedPath && fs.existsSync(inv.originalSavedPath)) {
+    try {
+      const parsed = await parseSupplierWorkbook(inv.originalSavedPath);
+      await exportContinuedWorkbook({
+        sourcePath: inv.originalSavedPath,
+        outputPath: targetXlsx,
+        parsed,
+        settlement: inv.settlement,
+        consigneeOverride: inv.customerName,
+        invoiceNoOverride: inv.invoiceNo,
+        paymentNote: inv.paymentRef || inv.paymentDate || '',
+      });
+    } catch {
+      // If targetXlsx is locked open in LibreOffice, export to a fresh timestamped copy
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      targetXlsx = targetXlsx.replace(/\.xlsx$/i, `_${stamp}.xlsx`);
+      const parsed = await parseSupplierWorkbook(inv.originalSavedPath);
+      await exportContinuedWorkbook({
+        sourcePath: inv.originalSavedPath,
+        outputPath: targetXlsx,
+        parsed,
+        settlement: inv.settlement,
+        consigneeOverride: inv.customerName,
+        invoiceNoOverride: inv.invoiceNo,
+        paymentNote: inv.paymentRef || inv.paymentDate || '',
+      });
+    }
   }
-  if (inv.continuedSavedPath && fs.existsSync(inv.continuedSavedPath)) {
-    const pdfPath = await convertXlsxToPdf(inv.continuedSavedPath);
+
+  if (targetXlsx && fs.existsSync(targetXlsx)) {
+    const pdfPath = await convertXlsxToPdf(targetXlsx);
     if (!pdfPath) throw new Error('LibreOffice is required on this PC to convert .xlsx to PDF.');
     inv.continuedPdfPath = pdfPath;
     store.save();
