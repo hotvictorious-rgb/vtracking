@@ -508,7 +508,9 @@ export async function exportMasterLedgerWorkbook({ summary, customers, invoices,
   wb.calcProperties.fullCalcOnLoad = true;
 
   // Sheet 1: Customers
-  const cs = wb.addWorksheet('Customers_Owing');
+  const cs = wb.addWorksheet('Customers_Owing', {
+    pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+  });
   cs.columns = [
     { header: 'Customer Name', width: 22 },
     { header: 'Discount %', width: 12 },
@@ -541,7 +543,9 @@ export async function exportMasterLedgerWorkbook({ summary, customers, invoices,
   }
 
   // Sheet 2: Invoices
-  const is = wb.addWorksheet('Invoices');
+  const is = wb.addWorksheet('Invoices', {
+    pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+  });
   is.columns = [
     { header: 'Invoice No.', width: 16 },
     { header: 'Invoice Date', width: 14 },
@@ -584,7 +588,9 @@ export async function exportMasterLedgerWorkbook({ summary, customers, invoices,
   }
 
   // Sheet 3: Standalone Payments
-  const ps = wb.addWorksheet('Standalone_Payments');
+  const ps = wb.addWorksheet('Standalone_Payments', {
+    pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+  });
   ps.columns = [
     { header: 'Payment Date', width: 14 },
     { header: 'Customer', width: 20 },
@@ -609,7 +615,9 @@ export async function exportMasterLedgerWorkbook({ summary, customers, invoices,
 export async function exportCustomerStatementWorkbook({ customer, transactions, outputPath }) {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'vtracking';
-  const ws = wb.addWorksheet('Statement');
+  const ws = wb.addWorksheet('Statement', {
+    pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+  });
   ws.columns = [
     { width: 14 },
     { width: 18 },

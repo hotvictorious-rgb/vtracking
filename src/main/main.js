@@ -228,6 +228,24 @@ ipcMain.handle('re-export-invoice', async (_evt, invoiceNo) => {
   throw new Error('Exported Excel file not found on disk.');
 });
 
+ipcMain.handle('re-export-invoice-pdf', async (_evt, invoiceNo) => {
+  const inv = store.findInvoice(invoiceNo);
+  if (!inv) throw new Error(`Invoice ${invoiceNo} not found.`);
+  if (inv.continuedPdfPath && fs.existsSync(inv.continuedPdfPath)) {
+    await shell.openPath(inv.continuedPdfPath);
+    return inv.continuedPdfPath;
+  }
+  if (inv.continuedSavedPath && fs.existsSync(inv.continuedSavedPath)) {
+    const pdfPath = await convertXlsxToPdf(inv.continuedSavedPath);
+    if (!pdfPath) throw new Error('LibreOffice is required on this PC to convert .xlsx to PDF.');
+    inv.continuedPdfPath = pdfPath;
+    store.save();
+    await shell.openPath(pdfPath);
+    return pdfPath;
+  }
+  throw new Error('Exported Excel file not found on disk.');
+});
+
 ipcMain.handle('get-customer', (_evt, name) => {
   const cust = store.getCustomer(name);
   const s = store.getSettings();
@@ -256,17 +274,38 @@ ipcMain.handle('get-customer-statement', (_evt, name) => {
   return store.getCustomerStatement(name);
 });
 
-ipcMain.handle('export-customer-statement', async (_evt, name) => {
+ipcMain.handle('export-customer-statement', async (_evt, payload) => {
+  const name = typeof payload === 'string' ? payload : payload.name;
+  const format = typeof payload === 'string' ? 'xlsx' : payload.format || 'xlsx';
   const statement = store.getCustomerStatement(name);
   const safeName = statement.customer.name.replace(/[\\/:*?"<>|]/g, '_');
-  const outPath = path.join(store.backupsDir, `Statement_${safeName}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  const outXlsx = path.join(store.backupsDir, `Statement_${safeName}_${new Date().toISOString().slice(0, 10)}.xlsx`);
   await exportCustomerStatementWorkbook({
     customer: statement.customer,
     transactions: statement.transactions,
-    outputPath: outPath,
+    outputPath: outXlsx,
   });
-  await shell.openPath(outPath);
-  return outPath;
+  if (format === 'pdf') {
+    const outPdf = await convertXlsxToPdf(outXlsx);
+    if (!outPdf) throw new Error('LibreOffice is required on this PC to export PDF.');
+    await shell.openPath(outPdf);
+    return outPdf;
+  }
+  await shell.openPath(outXlsx);
+  return outXlsx;
+});
+
+ipcMain.handle('export-master-ledger', async (_evt, format = 'xlsx') => {
+  const res = await performFullBackupSync(store);
+  if (format === 'pdf') {
+    if (!res.localMasterPdf || !fs.existsSync(res.localMasterPdf)) {
+      throw new Error('LibreOffice is required on this PC to export Master Ledger PDF.');
+    }
+    await shell.openPath(res.localMasterPdf);
+    return res.localMasterPdf;
+  }
+  await shell.openPath(res.localMasterXlsx);
+  return res.localMasterXlsx;
 });
 
 ipcMain.handle('record-payment', async (_evt, payload) => {

@@ -1,7 +1,7 @@
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
-import { exportMasterLedgerWorkbook } from './excelProcessor.js';
+import { convertXlsxToPdf, exportMasterLedgerWorkbook } from './excelProcessor.js';
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
@@ -226,14 +226,22 @@ export async function performFullBackupSync(store, { fetchImpl = fetch } = {}) {
     outputPath: localMasterXlsx,
   });
 
+  let localMasterPdf = null;
+  try {
+    localMasterPdf = await convertXlsxToPdf(localMasterXlsx);
+  } catch {
+    localMasterPdf = null;
+  }
+
   const auth = store.getSettings().googleDriveAuth;
   if (!auth || !auth.accessToken) {
     return {
       localBackupPath: localLatestJson,
       localMasterXlsx,
+      localMasterPdf,
       driveSynced: false,
       verified: false,
-      message: 'Local backup saved. Connect your Google Drive account to sync to the cloud.',
+      message: 'Local backup saved (Excel + PDF). Connect your Google Drive account to sync to the cloud.',
     };
   }
 
@@ -273,9 +281,22 @@ export async function performFullBackupSync(store, { fetchImpl = fetch } = {}) {
     fetchImpl,
   });
 
+  if (localMasterPdf && fs.existsSync(localMasterPdf)) {
+    await uploadOrUpdateDriveFile({
+      accessToken,
+      folderId,
+      fileName: 'vtracking_Master_Ledger.pdf',
+      mimeType: 'application/pdf',
+      buffer: fs.readFileSync(localMasterPdf),
+      overwriteExisting: true,
+      fetchImpl,
+    });
+  }
+
   return {
     localBackupPath: localLatestJson,
     localMasterXlsx,
+    localMasterPdf,
     driveSynced: true,
     verified: !!latestUpload.id,
     driveFileId: latestUpload.id,

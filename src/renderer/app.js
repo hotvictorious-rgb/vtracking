@@ -159,7 +159,10 @@ function renderAllInvoicesTable() {
             <td class="num">${fmt(i.settlement.amountPaid)}</td>
             <td>${i.audit && i.audit.ok ? '<span class="badge cleared">CLEAN</span>' : '<span class="badge owing">ERRORS</span>'}</td>
             <td>${i.revisions ? i.revisions.length : 0}</td>
-            <td><button class="btn btn-sm btn-primary open-inv-xlsx-btn" data-inv="${i.invoiceNo}">Open Excel</button></td>
+            <td>
+              <button class="btn btn-sm btn-primary open-inv-xlsx-btn" data-inv="${i.invoiceNo}">Excel</button>
+              <button class="btn btn-sm btn-secondary open-inv-pdf-btn" data-inv="${i.invoiceNo}">PDF</button>
+            </td>
           </tr>`
         )
         .join('')
@@ -439,6 +442,13 @@ document.body.addEventListener('click', async (e) => {
       alert(err.message);
     }
   }
+  if (e.target.classList.contains('open-inv-pdf-btn')) {
+    try {
+      await api.reExportInvoicePdf(e.target.dataset.inv);
+    } catch (err) {
+      alert(err.message);
+    }
+  }
   if (e.target.dataset.closeModal) {
     document.getElementById(e.target.dataset.closeModal).classList.add('hidden');
   }
@@ -507,7 +517,36 @@ document.getElementById('savePaymentModalBtn').addEventListener('click', async (
 
 document.getElementById('exportStatementBtn').addEventListener('click', async () => {
   if (!appState.selectedCustomerForStatement) return;
-  await api.exportCustomerStatement(appState.selectedCustomerForStatement);
+  try {
+    await api.exportCustomerStatement(appState.selectedCustomerForStatement, 'xlsx');
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+document.getElementById('exportStatementPdfBtn').addEventListener('click', async () => {
+  if (!appState.selectedCustomerForStatement) return;
+  try {
+    await api.exportCustomerStatement(appState.selectedCustomerForStatement, 'pdf');
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+document.getElementById('exportMasterXlsxBtn').addEventListener('click', async () => {
+  try {
+    await api.exportMasterLedger('xlsx');
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+document.getElementById('exportMasterPdfBtn').addEventListener('click', async () => {
+  try {
+    await api.exportMasterLedger('pdf');
+  } catch (err) {
+    alert(err.message);
+  }
 });
 
 document.getElementById('invoiceSearchInput').addEventListener('input', renderAllInvoicesTable);

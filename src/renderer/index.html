@@ -290,7 +290,8 @@
           <div class="card-header">
             <h2 id="statementTitle">Customer Statement</h2>
             <div class="header-actions">
-              <button class="btn btn-sm btn-primary" id="exportStatementBtn">Export Statement (.xlsx)</button>
+              <button class="btn btn-sm btn-secondary" id="exportStatementBtn">Export Excel (.xlsx)</button>
+              <button class="btn btn-sm btn-primary" id="exportStatementPdfBtn">Export PDF</button>
             </div>
           </div>
           <div class="table-wrap">
@@ -406,6 +407,8 @@
               </table>
             </div>
             <div class="header-actions" style="flex-wrap: wrap;">
+              <button class="btn btn-secondary" id="exportMasterXlsxBtn">Export Master Ledger (.xlsx)</button>
+              <button class="btn btn-primary" id="exportMasterPdfBtn">Export Master Ledger (PDF)</button>
               <button class="btn btn-secondary" id="openDataDirBtn">Open Local Data Folder</button>
               <button class="btn btn-danger" id="restoreBackupBtn">Restore From Local File (.json)</button>
             </div>
