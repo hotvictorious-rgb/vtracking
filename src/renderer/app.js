@@ -64,6 +64,9 @@ async function refreshDashboard() {
   document.getElementById('oauthClientSecretInput').value = data.settings.googleOAuthClientSecret || '';
   document.getElementById('autoSyncChk').checked = !!data.settings.autoSyncOnSave;
   document.getElementById('localDataDirLbl').textContent = data.dataDir || '';
+  document.getElementById('gDefDisc').value = data.settings.defaultDiscountPct ?? 6;
+  document.getElementById('gDefRebate').value = data.settings.defaultRebatePct ?? 14;
+  document.getElementById('gDefVat').value = data.settings.defaultVatPct ?? 7.5;
 
   // Datalist & Payment customer select
   const dl = document.getElementById('customerDatalist');
@@ -257,18 +260,18 @@ async function updateSettlementPreview() {
   const owingClass = s.currentBalance > 0.01 ? 'owing' : 'cleared';
   document.getElementById('settlementPreview').innerHTML = `
     <div class="s-row"><span>Gross Total</span><span>${fmt(s.grossTotal)}</span></div>
-    <div class="s-row"><span>Less: ${s.discountPct}% Discount</span><span>- ${fmt(s.discountAmount)}</span></div>
+    <div class="s-row"><span>Discount (${s.discountPct}%)</span><span>- ${fmt(s.discountAmount)}</span></div>
     <div class="s-row sub"><span>Bal after Discount</span><span>${fmt(s.afterDiscount)}</span></div>
-    <div class="s-row"><span>Less: ${s.rebatePct}% Rebate (after Disc)</span><span>- ${fmt(s.rebateAmount)}</span></div>
+    <div class="s-row"><span>Rebate (${s.rebatePct}% after Disc)</span><span>- ${fmt(s.rebateAmount)}</span></div>
     <div class="s-row sub"><span>Bal after Rebate</span><span>${fmt(s.afterRebate)}</span></div>
-    <div class="s-row"><span>Add: ${s.vatPct}% VAT (on Rebate)</span><span>+ ${fmt(s.vatAmount)}</span></div>
+    <div class="s-row"><span>VAT (${s.vatPct}% on Rebate)</span><span>+ ${fmt(s.vatAmount)}</span></div>
     <div class="s-row sub"><span>Bal after VAT</span><span>${fmt(s.afterVat)}</span></div>
-    <div class="s-row"><span>Add: Transportation</span><span>+ ${fmt(s.transportation)}</span></div>
-    <div class="s-row final"><span>FINAL INVOICE AMOUNT</span><span>${fmt(s.finalAmount)}</span></div>
+    <div class="s-row"><span>Transportation</span><span>+ ${fmt(s.transportation)}</span></div>
+    <div class="s-row final"><span>FINAL AMOUNT</span><span>${fmt(s.finalAmount)}</span></div>
     <hr style="border:none;border-top:1px solid #e2e8f0;margin:6px 0;" />
-    <div class="s-row"><span>Previous Balance Owing (B/F)</span><span>+ ${fmt(s.previousBalance)}</span></div>
-    <div class="s-row sub"><span>Total Amount Payable</span><span>${fmt(s.totalPayable)}</span></div>
-    <div class="s-row"><span>Less: Amount Paid</span><span>- ${fmt(s.amountPaid)}</span></div>
+    <div class="s-row"><span>Previous Balance Owing</span><span>+ ${fmt(s.previousBalance)}</span></div>
+    <div class="s-row sub"><span>Total Payable</span><span>${fmt(s.totalPayable)}</span></div>
+    <div class="s-row"><span>Amount Paid</span><span>- ${fmt(s.amountPaid)}</span></div>
     <div class="s-row ${owingClass}"><span>CURRENT BALANCE OWING</span><span>${fmt(s.currentBalance)}</span></div>
   `;
 }
@@ -456,10 +459,11 @@ document.body.addEventListener('click', async (e) => {
 
 // Modals
 document.getElementById('openCustomerModalBtn').addEventListener('click', () => {
+  const s = (appState.dashboard && appState.dashboard.settings) || {};
   document.getElementById('mCustName').value = '';
-  document.getElementById('mCustDisc').value = 6;
-  document.getElementById('mCustRebate').value = 14;
-  document.getElementById('mCustVat').value = 7.5;
+  document.getElementById('mCustDisc').value = s.defaultDiscountPct ?? 6;
+  document.getElementById('mCustRebate').value = s.defaultRebatePct ?? 14;
+  document.getElementById('mCustVat').value = s.defaultVatPct ?? 7.5;
   document.getElementById('mCustOpening').value = 0;
   document.getElementById('mCustPhone').value = '';
   document.getElementById('mCustTransport').value = 0;
@@ -612,6 +616,16 @@ document.getElementById('cloudBackupsBody').addEventListener('click', async (e) 
 document.getElementById('autoSyncChk').addEventListener('change', async (e) => {
   await api.updateSettings({ autoSyncOnSave: e.target.checked });
   showToast('Auto-sync preference saved');
+});
+
+document.getElementById('saveGlobalDefaultsBtn').addEventListener('click', async () => {
+  await api.updateSettings({
+    defaultDiscountPct: Number(document.getElementById('gDefDisc').value || 0),
+    defaultRebatePct: Number(document.getElementById('gDefRebate').value || 0),
+    defaultVatPct: Number(document.getElementById('gDefVat').value || 0),
+  });
+  await refreshDashboard();
+  showToast('Global default rates updated!');
 });
 
 async function runSyncNow() {
